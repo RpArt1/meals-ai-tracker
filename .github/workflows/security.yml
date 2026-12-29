@@ -7,14 +7,21 @@ on:
 permissions:
   contents: read
 
+# This repository uses the SHA-256 object format, which actions/checkout does not support
+# ("mismatched algorithms: client sha1; server sha256"). A plain `git clone` detects the
+# format by itself, so each job checks out with git directly. Works for public repos
+# without a token; nothing is persisted to the runner's git config.
+
 jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # scan the whole history, not only the last commit
-          persist-credentials: false
+      - name: checkout (full history, SHA-256 aware)
+        run: |
+          git clone --quiet --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --no-tags origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
+          echo "object format: $(git rev-parse --show-object-format), commit: $(git rev-parse HEAD)"
 
       - name: gitleaks (full history)
         run: |
@@ -24,9 +31,11 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: checkout (SHA-256 aware)
+        run: |
+          git clone --quiet --no-checkout "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --quiet --no-tags origin "${GITHUB_REF}"
+          git checkout --quiet --detach FETCH_HEAD
 
       - name: n8n workflows are sanitized
         run: |
