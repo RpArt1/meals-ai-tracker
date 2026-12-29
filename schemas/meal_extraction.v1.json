@@ -1,0 +1,106 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "is_meal",
+    "eaten_at_stated",
+    "day_offset",
+    "meal_type_stated",
+    "kind",
+    "place",
+    "summary_pl",
+    "items",
+    "nova_meal",
+    "nova_reason",
+    "veg_portions",
+    "macros_basis",
+    "confidence",
+    "notes"
+  ],
+  "properties": {
+    "is_meal": {
+      "type": "boolean",
+      "description": "false when the message does not describe food or drink (then items is empty)"
+    },
+    "eaten_at_stated": {
+      "type": ["string", "null"],
+      "description": "Time stated in the message as HH:MM (24h), else null. Format is re-validated in n8n."
+    },
+    "day_offset": {
+      "type": "integer",
+      "description": "0 = day of sending, -1 = yesterday ('wczoraj'), -2 = 'przedwczoraj'"
+    },
+    "meal_type_stated": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": ["sniadanie", "drugie_sniadanie", "obiad", "podwieczorek", "kolacja", "przekaska", "napoj"]
+        },
+        { "type": "null" }
+      ],
+      "description": "Only when the user names the meal type explicitly"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["posilek", "przekaska", "napoj"]
+    },
+    "place": {
+      "type": "string",
+      "enum": ["dom", "restauracja", "na_wynos", "gotowe_ze_sklepu", "praca", "inne", "nieznane"]
+    },
+    "summary_pl": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name_pl",
+          "canonical_pl",
+          "category",
+          "is_vegetable",
+          "nova",
+          "is_minor",
+          "inferred",
+          "weight_g",
+          "weight_stated",
+          "weight_state",
+          "veg_portions",
+          "protein_g",
+          "fat_g",
+          "carbs_g",
+          "is_protein_source"
+        ],
+        "properties": {
+          "name_pl": { "type": "string" },
+          "canonical_pl": { "type": "string" },
+          "category": {
+            "type": "string",
+            "enum": ["warzywo", "straczkowe", "owoc", "ziemniak", "zboze", "mieso", "ryba", "jajko", "nabial", "tluszcz", "orzechy", "slodycze", "napoj", "przyprawa", "inne"]
+          },
+          "is_vegetable": { "type": "boolean" },
+          "nova": { "type": "integer", "enum": [1, 2, 3, 4] },
+          "is_minor": { "type": "boolean" },
+          "inferred": { "type": "boolean" },
+          "weight_g": { "type": ["number", "null"] },
+          "weight_stated": { "type": "boolean" },
+          "weight_state": { "type": "string", "enum": ["cooked", "raw", "not_applicable"] },
+          "veg_portions": { "type": ["number", "null"] },
+          "protein_g": { "type": ["number", "null"] },
+          "fat_g": { "type": ["number", "null"] },
+          "carbs_g": { "type": ["number", "null"] },
+          "is_protein_source": { "type": "boolean" }
+        }
+      }
+    },
+    "nova_meal": { "type": "integer", "enum": [1, 2, 3, 4] },
+    "nova_reason": { "type": "string" },
+    "veg_portions": { "type": "number" },
+    "macros_basis": { "type": "string", "enum": ["weights_given", "mixed", "estimated_portions"] },
+    "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+    "notes": {
+      "type": ["string", "null"],
+      "description": "Short note about ambiguities or assumptions (Polish), else null"
+    }
+  }
+}

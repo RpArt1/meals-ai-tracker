@@ -1,0 +1,28 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+secrets/
+
+# Raw n8n exports and other private reference material (sanitize before moving into n8n/workflows/)
+reference/
+*.raw.json
+n8n/exports/
+
+# Real data — never commit
+data/
+*.sqlite
+*.db
+*.bak
+*.bacpac
+dumps/
+
+# Tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.DS_Store
