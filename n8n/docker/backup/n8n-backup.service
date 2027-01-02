@@ -1,0 +1,6 @@
+[Unit]
+Description=Back up n8n data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/n8n-backup.sh

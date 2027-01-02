@@ -1,0 +1,34 @@
+# n8n on the server: /opt/n8n/compose.yaml
+# Settings and the encryption key are next to it in /opt/n8n/.env.n8n (private, never in git).
+# Upgrade: back up first, then change the image version.
+name: n8n
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.9
+    restart: unless-stopped
+    # Localhost only: the reverse proxy on this host serves HTTPS.
+    # Ports published on 0.0.0.0 bypass ufw, so keep the 127.0.0.1 prefix.
+    ports:
+      - "127.0.0.1:5678:5678"
+    env_file:
+      - path: .env.n8n
+        format: raw # keep "$" in values as is
+    volumes:
+      - n8n_data:/home/node/.n8n
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 5m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  n8n_data:
+    name: n8n_data

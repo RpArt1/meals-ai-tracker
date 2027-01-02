@@ -1,0 +1,6 @@
+[Unit]
+Description=Fetch n8n backups from the server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/scp -p -o BatchMode=yes n8n-server:/var/backups/n8n/n8n-*.tgz %h/Backups/n8n/
