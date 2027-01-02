@@ -24,12 +24,11 @@ def clean_workflow() -> dict:
         "name": "meals-intake",
         "nodes": [
             {
-                "id": "3f2a9c1e-1111-4222-8333-944455556666",
                 "name": "Telegram Trigger",
                 "type": "n8n-nodes-base.telegramTrigger",
                 "typeVersion": 1.1,
                 "position": [1200000, 300],  # layout numbers must not be flagged
-                "parameters": {"chatId": "={{ $env.TELEGRAM_ALLOWED_USER_ID }}"},
+                "parameters": {"additionalFields": {"userIds": "REPLACE_WITH_TELEGRAM_USER_ID"}},
                 "credentials": {"telegramApi": {"name": "Meals bot"}},
             }
         ],
@@ -44,7 +43,11 @@ def dirty_workflow() -> dict:
     wf["meta"] = {"instanceId": "abc"}
     wf["id"] = "wf123"
     wf["versionId"] = "v1"
+    wf["settings"]["errorWorkflow"] = "wf456"
+    wf["settings"]["callerIds"] = "wf789"
+    wf["nodes"][0]["id"] = "3f2a9c1e-1111-4222-8333-944455556666"
     wf["nodes"][0]["webhookId"] = "hook-1"
+    wf["nodes"][0]["parameters"]["additionalFields"]["userIds"] = "98765432"
     wf["nodes"][0]["credentials"]["telegramApi"]["id"] = "cred-7"
     return wf
 
@@ -77,6 +80,24 @@ class SanitizeTests(unittest.TestCase):
         wf = clean_workflow()
         wf["nodes"][0]["parameters"]["chatId"] = 123456789
         self.assertTrue(sanitize.find_secrets(wf))
+
+    def test_masks_every_telegram_trigger_restriction(self):
+        for value in ("98765432", "98765432, 87654321", 98765432, "={{ 98765432 }}"):
+            with self.subTest(value=value):
+                wf = clean_workflow()
+                wf["nodes"][0]["parameters"]["additionalFields"] = {"userIds": value, "chatIds": value}
+                clean = sanitize.sanitize(wf)
+                self.assertEqual(
+                    clean["nodes"][0]["parameters"]["additionalFields"],
+                    {"userIds": "REPLACE_WITH_TELEGRAM_USER_ID", "chatIds": "REPLACE_WITH_TELEGRAM_CHAT_ID"},
+                )
+                self.assertEqual(sanitize.find_secrets(clean), [])
+
+    def test_hardcoded_chat_id_in_other_nodes_is_still_rejected(self):
+        wf = clean_workflow()
+        wf["nodes"].append({"name": "Reply", "type": "n8n-nodes-base.telegram",
+                            "parameters": {"chatId": "98765432"}})
+        self.assertTrue(sanitize.find_secrets(sanitize.sanitize(wf)))
 
     def test_check_mode_fails_on_unsanitized_and_never_prints_value(self):
         with tempfile.TemporaryDirectory() as tmp:

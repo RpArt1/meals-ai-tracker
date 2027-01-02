@@ -14,6 +14,7 @@ Weekly analysis comes in a later phase. See [PLAN.md](PLAN.md).
 | path | what |
 |---|---|
 | `PLAN.md` | goals, decisions, phases |
+| `TODO.md` | current tasks and progress |
 | `db/migrations/` | Azure SQL (T-SQL) schema |
 | `docs/` | setup guides (Azure SQL, Claude request) |
 | `prompts/` | versioned extraction prompt |

@@ -3,7 +3,9 @@
 
 What it does:
   * removes private fields: pinData (real executions), staticData, instance/version/share metadata,
-    credential IDs (keeps credential names), webhook IDs;
+    credential IDs (keeps credential names), node and webhook IDs, error/caller workflow IDs;
+  * replaces the user/chat ID restriction of Telegram Trigger nodes with a placeholder. After importing
+    the workflow into n8n, put the real ID back (until then the trigger accepts nobody);
   * scans every remaining value for secret-looking or private data (tokens, keys, passwords,
     e-mails, IPs, Telegram-like IDs) and fails if anything is found. Found values are never printed.
 
@@ -37,7 +39,16 @@ TOP_LEVEL_DROP = {
     "homeProject",
     "sharedWithProjects",
 }
-NODE_DROP = {"webhookId"}
+NODE_DROP = {"id", "webhookId"}  # n8n assigns new ones on import
+SETTINGS_DROP = {"errorWorkflow", "callerIds"}  # IDs of other workflows on the same instance
+
+TELEGRAM_TRIGGER_TYPE = "n8n-nodes-base.telegramTrigger"
+# Telegram Trigger "Restrict to ..." options -> placeholder. Replaced rather than removed: without the
+# option an imported workflow would answer everyone.
+TELEGRAM_RESTRICTIONS = {
+    "userIds": "REPLACE_WITH_TELEGRAM_USER_ID",
+    "chatIds": "REPLACE_WITH_TELEGRAM_CHAT_ID",
+}
 
 # (name, regex). Order matters only for readability of the report.
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -66,6 +77,10 @@ def sanitize(workflow: Any) -> Any:
     wf = copy.deepcopy(workflow)
     for key in TOP_LEVEL_DROP:
         wf.pop(key, None)
+    settings = wf.get("settings")
+    if isinstance(settings, dict):
+        for key in SETTINGS_DROP:
+            settings.pop(key, None)
     for node in wf.get("nodes", []) or []:
         if not isinstance(node, dict):
             continue
@@ -76,7 +91,19 @@ def sanitize(workflow: Any) -> Any:
             for cred in creds.values():
                 if isinstance(cred, dict):
                     cred.pop("id", None)
+        if node.get("type") == TELEGRAM_TRIGGER_TYPE:
+            _mask_telegram_restrictions(node)
     return wf
+
+
+def _mask_telegram_restrictions(node: dict[str, Any]) -> None:
+    parameters = node.get("parameters")
+    options = parameters.get("additionalFields") if isinstance(parameters, dict) else None
+    if not isinstance(options, dict):
+        return
+    for key, placeholder in TELEGRAM_RESTRICTIONS.items():
+        if options.get(key):  # an empty restriction stays empty: there is nothing to hide
+            options[key] = placeholder
 
 
 def _walk(value: Any, path: str = "$") -> Iterator[tuple[str, str | None, Any]]:

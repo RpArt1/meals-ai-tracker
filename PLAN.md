@@ -1,6 +1,8 @@
-# Meals AI Tracker — Plan (draft v0.3)
+# Meals AI Tracker — Plan (draft v0.4)
 
 > Status: **draft**. Open questions are marked **❓**, tasks for the owner are marked **👤 TODO**.
+> Last updated 2027-01-02. **Current tasks and progress are tracked in [TODO.md](TODO.md)**; if the two differ,
+> TODO.md is right.
 
 ## 1. Goal
 
@@ -224,14 +226,15 @@ the photo was taken. (Sending as a "file" keeps EXIF, but that's awkward; not pl
 ### Phase 0 — Setup & discovery
 Goal: everything ready to build, and enough information for a precise Phase 1 plan.
 
-- 👤 TODO: Export the existing notes workflow from n8n. **Before sharing:** remove pinned data, then send
-  it (or drop it in `reference/` locally — gitignored).
-- 👤 TODO: Check in what format the notes stack saves data (JSON? markdown?) and where.
-- 👤 TODO: Check how Whisper runs there (OpenAI API or self‑hosted?).
-- 👤 TODO: Note n8n version and how it's deployed (Docker? compose?), and update if old.
-- 👤 TODO: Create the new Telegram bot via BotFather; note your Telegram user ID (don't commit it).
-- 👤 TODO: Azure: create/confirm subscription, budget alert, decide on DB option (Q5).
-- 👤 TODO: Create the GitHub repo (public).
+- ✅ Existing notes workflow exported (kept outside the repo). It does: Telegram voice → OpenAI Whisper API →
+  GPT-4 clean-up → Markdown note in Dropbox. Before importing it into n8n 3.x, replace its Function node with
+  a Code node.
+- ✅ n8n 3.7.9 running in Docker behind a reverse proxy with HTTPS; web login works (`n8n/docker/`).
+- ✅ Nightly n8n backup on the server, fetched to the laptop. A restore has **not** been tested yet.
+- ✅ GitHub repo created.
+- ✅ Telegram set up (2027-01-02). ❓ Confirm it is a **bot with a private chat**, not a channel (see 1.0).
+- 👤 TODO: Azure: subscription, budget alert, database, migrations (`docs/azure-sql-setup.md`).
+  Not needed before step 1.3.
 - ✅ Me: repo scaffolding — README, `.gitignore`, `.env.example`, gitleaks pre‑commit + GitHub Action,
   sanitize script for workflow exports (+ tests), SECURITY.md.
 - ✅ Me: SQL migrations (`db/migrations/`), Azure setup guide (`docs/azure-sql-setup.md`), extraction prompt v1
@@ -240,17 +243,46 @@ Goal: everything ready to build, and enough information for a precise Phase 1 pl
 - Note: the implemented DB/schema use Polish ASCII codes for `place` (`dom`, `restauracja`, `na_wynos`,
   `gotowe_ze_sklepu`, `praca`, `inne`, `nieznane`) and meal types (`sniadanie` … `napoj`).
 
-**Done when:** repo exists with security scaffolding, DB is created and empty, bot exists, plan v0.2 agreed.
+**Done when:** repo exists with security scaffolding, n8n runs, bot exists. (Creating the DB moved to step 1.3.)
 
 ### Phase 1 — MVP tracker
-- Telegram → n8n: allow‑list + secret token.
-- Text and voice (Whisper) input. **No photos in Phase 1.** A photo gets the reply "zdjęcia jeszcze nie
-  obsługiwane, opisz posiłek tekstem".
-- Buffering/grouping per §5.
-- Claude extraction → validated JSON → `meals` + `meal_items`.
-- Short Telegram confirmation reply (what was saved).
-- Errors: if extraction/DB fails, reply "❌ nie zapisano" and keep the message in `inbox` for retry.
-- Workflow JSON (sanitized) versioned in git.
+Built in small steps. Each one works on its own and is tested before the next one starts.
+
+**1.0 Close the security gaps (before the first workflow)**
+- 👤 TODO: 2FA on the n8n owner account.
+- 👤 TODO: offline copy of `N8N_ENCRYPTION_KEY` (password manager). Without it the credentials in a backup
+  can't be decrypted.
+- 👤 TODO: one restore test of a backup into a throwaway container, started without network access so
+  restored workflows can't run against real services.
+- 👤 TODO: confirm the bot: created in BotFather, you chat with it privately, groups disabled
+  (`/setjoingroups`). Store the token only as an n8n credential.
+- Me: sanitizer: also remove node IDs and the `errorWorkflow` ID, and replace the Telegram trigger's user/chat
+  ID restriction with a placeholder (today such an export is rejected, not cleaned).
+
+**1.1 Bot answers only me**
+- Telegram Trigger with "Restrict to User IDs" → reply "✅ dostałem: …". No AI, no database.
+- Check whether n8n's trigger sets and verifies Telegram's webhook `secret_token`; its docs don't say.
+- Telegram allows one webhook per bot, so testing in the editor takes over the live one. Fine for now; use a
+  second test bot once the tracker is in daily use.
+- **Done when:** I get a reply, another Telegram account gets none, and the sanitized workflow is in git.
+
+**1.2 Text → Claude → reply**
+- One message = one meal. Extraction per `docs/claude-request.md`, validation, confirmation message (§9).
+- Nothing is saved yet. Use it to tune the prompt on `tests/fixtures/messages.v1.jsonl`.
+- 👤 TODO: separate Anthropic API key with a spend limit.
+- `$env` is blocked in expressions by default in current n8n. Keep it blocked; put the model name in the
+  workflow and update `docs/claude-request.md`.
+- **Done when:** the synthetic examples give sensible NOVA, vegetables and macros.
+
+**1.3 Save to Azure SQL**
+- 👤 TODO: create the database (`docs/azure-sql-setup.md`).
+- Save `meals` + `meal_items`. On failure reply "❌ nie zapisano" and keep the message for retry.
+- Needs Q-B (§9) decided first.
+
+**1.4 Voice** — Whisper → the same path as text. A photo gets the reply "zdjęcia jeszcze nie obsługiwane,
+opisz posiłek tekstem".
+
+**1.5 Grouping** — several messages → one meal, per §5.
 
 **Done when:** one week of real use, ≥ 90% meals logged, no manual DB fixing needed.
 
@@ -295,7 +327,22 @@ Goal: everything ready to build, and enough information for a precise Phase 1 pl
 - Legumes count as vegetables.
 
 ## 9. Open questions
-None blocking. Phase 0 can start.
+**❓ Q-B: where does the message buffer live?** §2 keeps it in Azure SQL and checks it every minute. That
+doesn't fit the free offer (100,000 vCore seconds/month, auto-pause after a fixed 15 min idle):
+- A check every minute would most likely keep the database awake. At the 0.5 vCore minimum that is about
+  43,000 vCore seconds a day, so the month's allowance is gone in **2–3 days** and the database then stays
+  paused until next month.
+- Even one wake-up costs at least 450 vCore seconds (15 min × 0.5), so about 7 a day at most, fewer if the
+  memory minimum is billed higher.
+
+Proposal: keep the buffer and unsaved meals in an **n8n Data Table** on the server, reply from there, and write
+finished meals to Azure in **one or two batches a day**. Azure stays the long-term store for analysis. The
+confirmation message also stops depending on a sleeping database. To check: that the n8n backup includes Data
+Tables. If accepted, update §2, §3 `inbox` and the `meal_drafts`/`inbox_messages` tables in the migration.
+
+Sources: [free offer](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer?view=azuresql),
+[serverless billing](https://learn.microsoft.com/en-us/azure/azure-sql/database/serverless-tier-billing?view=azuresql),
+[n8n Data Tables](https://docs.n8n.io/data/data-tables/).
 
 Confirmation message:
 ```
